@@ -47,6 +47,11 @@ ESIK_RENK_TAMPON = 0.03       # geri cikis icin esik + tampon (esik cevresinde t
 # palet_1..palet_8: 0xRRGGBB, -1 = bos. Yalniz ton alinir; canlilik "doygunluk"tan gelir (beyaz yok).
 PALET_N = 8
 PALET_VARSAYILAN = (0xFF2D55, 0x8E44FF, 0x1E90FF, 0xFF8C1A, -1, -1, -1, -1)
+# Bolum farkindaligi (Arda, 2026-11-20: "isiga bakarak sarkinin nerede oldugunu anlayabileyim"): kutuphane
+# haritasindan cikan bolumler (bolumler.py). Bolum renkleri: tur -> palet sirasi; palet yoksa sabit tonlar.
+BOLUM_PALET_SIRA = {"giris": 0, "kita": 0, "ana": 1, "kirilma": 2, "buildup": 3, "drop": 4, "enst": 4, "cikis": 0}
+BOLUM_TON = {"giris": 215.0, "kita": 200.0, "ana": 300.0, "kirilma": 250.0, "buildup": 30.0, "drop": 350.0,
+             "enst": 330.0, "cikis": 210.0}
 YENI_RENK_DER = (150.0, 210.0, 165.0, 195.0)   # sirayla: her seferinde belirgin farkli renk
 VURUS_KAYMA_DER = 4.0        # vurusta renk kaymasi (derece), birikmez
 VURUS_KAYMA_SN = 0.15
@@ -139,6 +144,7 @@ VARSAYILAN = {
     "renk_ara_sn": RENK_ARA_SN, "uzun_sessiz_sn": UZUN_SESSIZ_SN, "uzun_sessiz_db": UZUN_SESSIZ_DB,
     "renk_kayma": VURUS_KAYMA_DER, "renk_kayma_sn": VURUS_KAYMA_SN, "renk_serbest": True,
     "palet_acik": False, "palet_sira": False, **{"palet_%d" % i: float(c) for i, c in enumerate(PALET_VARSAYILAN, 1)},
+    "bolum_acik": False, "bolum_renk": False, "kirilma_kisma": 0.3, "buildup_gerilim": 0.8, "drop_patlama_sn": 0.6,
     "esik_renk_v": ESIK_RENK_V, "esik_renk_olasilik": 0.0, "esik_renk_sure_sn": ESIK_RENK_SURE_SN,
     "kesilme_acik": True, "donus_acik": True, "duygu_acik": True, "vurgu_acik": VURGU_ACIK,
     "kes_db": KES_DB, "kes_once_db": KES_ONCE_DB, "kes_yeterli_db": KES_YETERLI_DB, "kes_ara_sn": KES_ARA_SN,
@@ -408,6 +414,9 @@ class DionysosMotoru:
         self._esik_alt_t = None
         self._palet_imza = None
         self._palet_i = -1
+        self._bolum_tur = None        # haritadan gelen bolum (bolum farkindaligi acikken)
+        self._bolum_k = 1.0           # bolume gore parlaklik carpani (yumusatilmis)
+        self._bolum_renk_kilit = False  # bolum renkleri acikken olaylar rengi degistirmez
         self._dim_ev = -1e9
         self._sat_dus = 0.0
         self._ton_mod = 0.0
@@ -483,9 +492,17 @@ class DionysosMotoru:
                 tonlar.append(colorsys.rgb_to_hsv(r, g, b)[0] * 360.0)
         return tonlar if len(tonlar) >= 2 else []
 
+    def _bolum_rengi(self, tur):
+        palet = self._palet()
+        if palet:
+            return palet[BOLUM_PALET_SIRA.get(tur, 0) % len(palet)]
+        return BOLUM_TON.get(tur, 0.0)
+
     def _renk_degis(self, t, zorla=False):
         """Yeni serbest renk: son 3 renkten en az renk_en_az_fark derece uzak, tum cember.
         zorla=False iken (donus) en az renk_ara_sn gecmis olmali."""
+        if self._bolum_renk_kilit:
+            return      # bolum renkleri: renk yalniz bolum degisince degisir
         p = self.p
         palet = self._palet()
         if not p["renk_serbest"] and not palet:
@@ -513,6 +530,15 @@ class DionysosMotoru:
     # ------------------------------------------------------------------ ana adim
     def kare(self, oz, rd, vokal=None, tum=None, mel=None, ozet=None):
         p = self.p
+        bolum = getattr(oz, "harita_bolum", None) if p["bolum_acik"] else None
+        if bolum is not None:
+            # harita bolumleri biliyor: canli kesilme/donus tahmini kapanir (cift olay olmasin)
+            p = dict(p, kesilme_acik=False, donus_acik=False)
+            if self._kes:
+                self._kes = False
+                self._gate = 1.0
+                self._gate_hedef_t = None
+        self._bolum_renk_kilit = bool(bolum is not None and p["bolum_renk"])
         dt = HOP_SN
         self._n += 1
         n = self._n
@@ -798,8 +824,42 @@ class DionysosMotoru:
         if sessiz:
             wv = 0.0
 
+        # ---- bolum: kirilmada kisik, build-up'ta gerilen, drop aninda patlama ----
+        bk_hedef = 1.0
+        if bolum is not None:
+            tur = bolum.get("tur")
+            ilerleme = _kisi(float(bolum.get("ilerleme", 0.0)), 0.0, 1.0)
+            if tur == "kirilma":
+                bk_hedef = p["kirilma_kisma"]
+            elif tur == "drop":
+                bk_hedef = 1.25          # drop: sarkinin en dolu yeri, tavanin ustune tasar (sonra 0-1 kirpilir)
+            elif tur == "buildup":
+                g = p["buildup_gerilim"]
+                bk_hedef = 1.0 - g * (1.0 - (0.3 + 0.7 * ilerleme ** 1.5))
+                if oz.kick_var and not sessiz:   # sona yaklastikca vuruslar parlar
+                    self._boost = max(self._boost, g * 0.6 * ilerleme)
+                    self._boost_tau = 0.12
+            if bolum.get("drop"):
+                self._boost = 1.0
+                self._boost_tau = p["drop_patlama_sn"]
+                self._gate = 1.0
+                if not olay:
+                    olay = "drop"
+                if not p["bolum_renk"]:
+                    self._renk_degis(t, zorla=True)
+            if p["bolum_renk"] and (bolum.get("yeni") or tur != self._bolum_tur):
+                hb = self._bolum_rengi(tur)
+                self._renk = hb
+                if bolum.get("drop") or tur in ("drop", "kirilma"):
+                    self._h_yumusak = hb      # drop ve kirilmada renk aninda, digerlerinde yumusak gecer
+            self._bolum_tur = tur
+        else:
+            self._bolum_tur = None
+        tau_bk = 0.08 if bk_hedef > self._bolum_k else 0.35
+        self._bolum_k += (bk_hedef - self._bolum_k) * (1.0 - math.exp(-dt / tau_bk))
+
         # ---- V = toplam ----
-        mult = self._gate * dim_uyg * dip
+        mult = self._gate * dim_uyg * dip * self._bolum_k
         sp = 1.0 - wv                                  # Spektrum tabaninin kalan payi
         ts = ((base_lvl + pulse_part) * sp + wv * (vokal_v + p["vt_nabiz_pay"] * pulse_part)) * mult   # taban toplam (olaysiz)
         v_bas, v_dav, v_mel, v_vok = (base_lvl * mult * sp * w[0],
@@ -929,5 +989,6 @@ class DionysosMotoru:
                       "melodi": round(float(yz[3]), 1), "olay": round(float(yz[4]), 1)},
             "renk_katki": {"bas_tiz": round(float(h_bt), 1), "duygu": round(float(h_dy), 1)},
             "olay": self._olay_etiket,
+            "bolum": self._bolum_tur,
             "duygu": {"yogunluk": round(float(self._yog), 3), "ton": round(float(self._ton), 3)},
         }

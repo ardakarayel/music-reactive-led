@@ -71,6 +71,7 @@ class Boru:
         self.harita_aktif = h is not None
         if h is None:
             oz.harita_bas = None
+            oz.harita_bolum = None
             return
         v = self.son_vokal
         var = bool(h.get("vokal_var"))
@@ -83,6 +84,7 @@ class Boru:
         oz.kick_var = bool(h.get("kick"))
         oz.snare_var = bool(h.get("snare"))
         oz.harita_bas = float(h.get("bas", 0.0))
+        oz.harita_bolum = h.get("bolum")   # {"tur","ilerleme","kalan","drop_kalan","yeni","drop"} | None
 
     def sifirla(self):
         for p in (self.dinleyici, self.ritim, self.bolum, self.isik, self.vokal):

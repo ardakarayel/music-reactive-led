@@ -335,6 +335,7 @@ class Kutuphane:
             boyut = sum(float(k.get("boyut_kb") or 0) for k in self._kayitlar.values())
             return {"ogrenme": self._ogrenme, "kayit": kayit, "kuyruk": kuyruk,
                     "calan": self._calan, "harita_aktif": self._harita is not None,
+                    "bolum": getattr(self, "_son_bolum", None) if self._harita is not None else None,
                     "toplam": len(self._kayitlar), "boyut_mb": round(boyut / 1024.0, 2),
                     "ayir_hazir": self._ayir_hazir()}
 
@@ -366,8 +367,16 @@ class Kutuphane:
             else:
                 kick, snare = ki > v[2], si > v[3]
             self._vurus = [st[0], konum, ki, si]
+            bolum = None
+            iz = h.get("izleyici")
+            if iz is not None:
+                try:
+                    bolum = iz.an(konum)
+                    self._son_bolum = bolum.get("tur")
+                except Exception:
+                    bolum = None
             return {"vokal": h["vokal"][i], "vokal_var": bool(h["vokal_var"][i]),
-                    "bas": h["bas"][i], "kick": kick, "snare": snare}
+                    "bas": h["bas"][i], "kick": kick, "snare": snare, "bolum": bolum}
         except Exception:
             return None
 
@@ -383,9 +392,15 @@ class Kutuphane:
             var = [int(x) for x in d["vokal_var"]][:n]
             if hz <= 0 or n == 0 or len(bas) < n or len(var) < n:
                 raise ValueError("harita tutarsiz")
+            izleyici = None
+            try:   # bolumler: giris/kita/ana/kirilma/buildup/drop/enst/cikis (isik bolum farkindaligi)
+                import bolumler
+                izleyici = bolumler.BolumIzleyici(bolumler.bolumle(d))
+            except Exception:
+                izleyici = None
             return {"hz": hz, "vokal": vokal, "bas": bas, "vokal_var": var,
                     "kick": sorted(float(x) for x in d.get("kick", [])),
-                    "snare": sorted(float(x) for x in d.get("snare", []))}
+                    "snare": sorted(float(x) for x in d.get("snare", [])), "izleyici": izleyici}
         except Exception as e:
             with self._kilit:
                 k = self._kayitlar.get(anahtar)

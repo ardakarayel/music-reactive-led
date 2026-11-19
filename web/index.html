@@ -5571,7 +5571,8 @@ body.lab-demo .ind-swatch { outline: 2px dashed rgba(255, 255, 255, 0.55); outli
     document.getElementById("kutKayitK").classList.toggle("on", !!kk);
     document.getElementById("kutKuyruk").textContent = String(num(d.kuyruk, 0));
     var hk = !!d.harita_kullaniliyor, ha = !!d.harita_aktif;
-    document.getElementById("kutHarita").textContent = hk ? "Harita kullanılıyor" : ha ? "Harita hazır" : "Canlı analiz";
+    var BOLUM_AD = { giris: "Giriş", kita: "Kıta", ana: "Ana bölüm", kirilma: "Kırılma", buildup: "Build-up", drop: "Drop", enst: "Vokalsiz drop", cikis: "Çıkış" };
+    document.getElementById("kutHarita").textContent = hk ? (d.bolum ? (BOLUM_AD[d.bolum] || d.bolum) : "Harita kullanılıyor") : ha ? "Harita hazır" : "Canlı analiz";
     document.getElementById("kutHaritaAlt").textContent = hk ? "Vokal, kick/snare ve bas Roformer'dan"
       : ha ? "Müzik modu açılınca kullanılır" : "Çalan şarkı kütüphanede yok";
     document.getElementById("kutHaritaK").classList.toggle("on", hk);
