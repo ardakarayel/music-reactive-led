@@ -2,6 +2,8 @@
 
 Make your WiFi LED strip react to music in real time: beat, vocal and drop detection, with a lab for building your own modes.
 
+![The LED strip in purple, green and red, matching the app on the laptop below it](docs/hero.jpg)
+
 A Windows desktop app that listens to whatever your PC is playing (Spotify, YouTube, games, anything), analyses it live and drives an RGB LED strip over your local network. No cloud, no microphone, no extra hardware.
 
 > The UI is in Turkish for now. An English translation is a welcome contribution.
@@ -29,6 +31,16 @@ A Windows desktop app that listens to whatever your PC is playing (Spotify, YouT
 - Follows the default audio output: switch from speakers to headphones and it keeps working.
 - **Library (optional, GPU):** while you listen on Spotify, songs you play from start to finish are recorded from the Spotify app only (Windows process loopback, nothing else gets mixed in), separated offline with BS-Roformer and HTDemucs, and turned into a small map: clean vocal loudness, kick and snare hits from the drum stem, and the bass line separate from the kick. Next time the song plays, Dionysos uses the map instead of live guesses. Audio is deleted after analysis; only the map (tens of KB) is kept, and a song is learned once. Setup: create `.venv-ayir` with a CUDA build of PyTorch and `audio-separator` (see `ayir/ayir.py`).
 - System tray icon, global shortcut `Ctrl+Alt+L` (power on/off), single-instance window.
+
+## Screenshots
+
+**Main screen:** color wheel, scenes, effects, music modes and timer.
+
+![Main screen with the color wheel, scenes, effects, music and timer panels](docs/studio.jpg)
+
+**Lab:** sliders on top, live spectrum, spectrogram and level meter below, with vocal, drum, bass and melody tracks at the bottom.
+
+![The lab while a song is playing](docs/lab.jpg)
 
 ## How it works
 
